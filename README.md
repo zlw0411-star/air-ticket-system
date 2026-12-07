@@ -5,9 +5,9 @@
 ## 技术栈
 
 - 前端：Vue 3 + Vite + Element Plus + Vue Router + Pinia + Axios
-- 后端：Java 17 + Spring Boot 3.2.5 + Spring Security + JWT
+- 后端：Java 17 + Spring Boot 3.2.5 + Spring Security + JWT + Spring Data Redis
 - 数据访问：MyBatis-Plus
-- 数据库：MySQL 8 + Flyway
+- 数据库与缓存：MySQL 8 + Flyway + Redis 7（支持优雅降级）
 - 接口文档：Swagger / Springdoc OpenAPI
 
 ## 目录结构
@@ -24,6 +24,7 @@ air-ticket-system
 - JDK 17，通过 `JAVA_HOME` 指定
 - Maven 3.9+，通过 `MAVEN_HOME` 指定
 - MySQL 8，默认连接 `localhost:3306`，可用 `DB_*` 环境变量覆盖
+- Redis 7（可选，默认 `localhost:6379`，可用 `REDIS_*` 覆盖，设置 `APP_REDIS_ENABLED=false` 或 Redis 不可用时自动降级到数据库）
 - Node.js 20+
 
 仓库不保存本机绝对路径。启动脚本会检查 `JAVA_HOME`、`MAVEN_HOME`、`APP_JWT_SECRET`，缺失时直接报错退出。
@@ -36,11 +37,17 @@ $env:APP_JWT_SECRET = [Convert]::ToBase64String((1..32 | ForEach-Object { Get-Ra
 
 ## 启动步骤
 
-### 1. 启动 MySQL
+### 1. 启动 MySQL 与 Redis
 
-确保 MySQL 已在 `3306` 端口运行。首次启动后端时，Flyway 会自动创建 `airline_ticket` 库并导入演示数据。
+推荐使用根目录的 `docker-compose.yml` 一键启动 MySQL 8 与 Redis 7：
 
-可通过环境变量覆盖数据库配置：
+```powershell
+docker compose up -d
+```
+
+或自行确保 MySQL 在 `3306`、Redis 在 `6379` 端口运行。首次启动后端时，Flyway 会自动创建 `airline_ticket` 库并导入演示数据。
+
+可通过环境变量覆盖数据库与 Redis 配置：
 
 ```
 DB_HOST=localhost
@@ -48,6 +55,10 @@ DB_PORT=3306
 DB_NAME=airline_ticket
 DB_USER=root
 DB_PASSWORD=
+REDIS_HOST=localhost
+REDIS_PORT=6379
+REDIS_PASSWORD=
+APP_REDIS_ENABLED=true
 ```
 
 ### 2. 启动后端
@@ -113,8 +124,10 @@ npm run dev
 
 ## 业务规则
 
-- 下单时立即锁定余票，支付超时 15 分钟自动释放
-- 购票使用条件更新，避免并发超卖
+- 下单时立即锁定余票，支付超时 15 分钟自动释放（定时任务由 Redis 分布式锁互斥执行）
+- 购票使用 MySQL 条件更新防超卖，外层叠加 Redis 下单防重锁与用户级滑动窗口限流
+- 航班查询与详情接入 Redis Cache-Aside 缓存（事务提交后失效 + 搜索版本号 + 空值防穿透 + 随机 TTL 防雪崩）
+- JWT 引入 `jti` 配合 Redis 黑名单与 `revoked-before` 时间戳，支持主动登出、改密及禁用账号即时踢下线
 - 起飞前 24 小时以上退票全额退款；2 至 24 小时退 80%；不足 2 小时退 50%
 - 起飞前 2 小时以上允许改签，系统自动计算差价并模拟补差或退差
 - 已退票、已取消订单不可重复操作

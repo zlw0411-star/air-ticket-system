@@ -1,9 +1,11 @@
 package com.airline.ticket.flight;
 
+import com.airline.ticket.cache.FlightCacheService;
 import com.airline.ticket.common.BusinessException;
 import com.airline.ticket.common.PageResult;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -19,37 +21,47 @@ import java.util.stream.Collectors;
 public class FlightService {
     private final FlightMapper flightMapper;
     private final FlightInventoryMapper inventoryMapper;
+    private final FlightCacheService flightCacheService;
 
     public FlightService(FlightMapper flightMapper, FlightInventoryMapper inventoryMapper) {
+        this(flightMapper, inventoryMapper, FlightCacheService.noop());
+    }
+
+    @Autowired
+    public FlightService(FlightMapper flightMapper,
+                         FlightInventoryMapper inventoryMapper,
+                         FlightCacheService flightCacheService) {
         this.flightMapper = flightMapper;
         this.inventoryMapper = inventoryMapper;
+        this.flightCacheService = flightCacheService;
     }
 
     public PageResult<FlightVO> search(String departureCity, String arrivalCity, LocalDate date, int page, int size) {
-        LambdaQueryWrapper<Flight> wrapper = new LambdaQueryWrapper<>();
-        if (StringUtils.hasText(departureCity)) {
-            wrapper.eq(Flight::getDepartureCity, departureCity);
-        }
-        if (StringUtils.hasText(arrivalCity)) {
-            wrapper.eq(Flight::getArrivalCity, arrivalCity);
-        }
-        if (date != null) {
-            wrapper.ge(Flight::getDepartureTime, date.atStartOfDay())
-                    .lt(Flight::getDepartureTime, date.plusDays(1).atStartOfDay());
-        }
-        wrapper.orderByAsc(Flight::getDepartureTime);
-        Page<Flight> result = flightMapper.selectPage(new Page<>(page, size), wrapper);
-        List<FlightVO> records = result.getRecords().stream().map(this::toVO).toList();
-        return new PageResult<>(result.getTotal(), records);
+        return flightCacheService.getSearch(departureCity, arrivalCity, date, page, size, () -> {
+            LambdaQueryWrapper<Flight> wrapper = new LambdaQueryWrapper<>();
+            if (StringUtils.hasText(departureCity)) {
+                wrapper.eq(Flight::getDepartureCity, departureCity);
+            }
+            if (StringUtils.hasText(arrivalCity)) {
+                wrapper.eq(Flight::getArrivalCity, arrivalCity);
+            }
+            if (date != null) {
+                wrapper.ge(Flight::getDepartureTime, date.atStartOfDay())
+                        .lt(Flight::getDepartureTime, date.plusDays(1).atStartOfDay());
+            }
+            wrapper.orderByAsc(Flight::getDepartureTime);
+            Page<Flight> result = flightMapper.selectPage(new Page<>(page, size), wrapper);
+            List<FlightVO> records = result.getRecords().stream().map(this::toVO).toList();
+            return new PageResult<>(result.getTotal(), records);
+        });
     }
 
     public FlightVO detail(Long id) {
-        Flight flight = requireFlight(id);
-        return toVO(flight);
+        return flightCacheService.getDetail(id, () -> toVO(requireFlight(id)));
     }
 
     public List<String> cities() {
-        return flightMapper.selectCities();
+        return flightCacheService.getCities(flightMapper::selectCities);
     }
 
     public Flight requireFlight(Long id) {
@@ -75,10 +87,12 @@ public class FlightService {
         if (updated == 0) {
             throw new BusinessException("余票不足");
         }
+        flightCacheService.evictFlightAfterCommit(flightId, false);
     }
 
     public void releaseSeats(Long flightId, String cabinType, int qty) {
         inventoryMapper.releaseSeats(flightId, cabinType, qty);
+        flightCacheService.evictFlightAfterCommit(flightId, false);
     }
 
     public FlightVO create(FlightSaveReq req) {
@@ -93,6 +107,7 @@ public class FlightService {
         flightMapper.insert(flight);
         insertInventory(flight.getId(), "ECONOMY", req.economyPrice(), req.economySeats());
         insertInventory(flight.getId(), "BUSINESS", req.businessPrice(), req.businessSeats());
+        flightCacheService.evictFlightAfterCommit(flight.getId(), true);
         return toVO(flight);
     }
 
@@ -108,6 +123,7 @@ public class FlightService {
         if (economy != null) inventoryMapper.updateById(economy);
         if (business != null) inventoryMapper.updateById(business);
         flightMapper.updateById(flight);
+        flightCacheService.evictFlightAfterCommit(id, true);
         return toVO(flight);
     }
 
@@ -115,6 +131,7 @@ public class FlightService {
         Flight flight = requireFlight(id);
         flight.setStatus(status);
         flightMapper.updateById(flight);
+        flightCacheService.evictFlightAfterCommit(id, false);
     }
 
     public PageResult<FlightVO> adminList(int page, int size) {

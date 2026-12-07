@@ -3,6 +3,8 @@ package com.airline.ticket.user;
 import com.airline.ticket.common.BusinessException;
 import com.airline.ticket.common.PageResult;
 import com.airline.ticket.security.AuthUser;
+import com.airline.ticket.security.JwtService;
+import com.airline.ticket.security.TokenBlacklistService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -14,10 +16,17 @@ import org.springframework.util.StringUtils;
 public class UserService {
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
+    private final TokenBlacklistService tokenBlacklistService;
+    private final JwtService jwtService;
 
-    public UserService(UserMapper userMapper, PasswordEncoder passwordEncoder) {
+    public UserService(UserMapper userMapper,
+                       PasswordEncoder passwordEncoder,
+                       TokenBlacklistService tokenBlacklistService,
+                       JwtService jwtService) {
         this.userMapper = userMapper;
         this.passwordEncoder = passwordEncoder;
+        this.tokenBlacklistService = tokenBlacklistService;
+        this.jwtService = jwtService;
     }
 
     public SysUser currentUser() {
@@ -31,6 +40,7 @@ public class UserService {
         user.setPhone(phone);
         user.setEmail(email);
         userMapper.updateById(user);
+        tokenBlacklistService.evictUserCache(user.getId());
         return user;
     }
 
@@ -41,6 +51,7 @@ public class UserService {
         }
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         userMapper.updateById(user);
+        tokenBlacklistService.revokeAllUserTokens(user.getId(), jwtService.getExpireMillis());
     }
 
     public PageResult<SysUser> adminList(String keyword, int page, int size) {
@@ -65,5 +76,10 @@ public class UserService {
         }
         user.setEnabled(enabled);
         userMapper.updateById(user);
+        if (!Boolean.TRUE.equals(enabled)) {
+            tokenBlacklistService.revokeAllUserTokens(id, jwtService.getExpireMillis());
+        } else {
+            tokenBlacklistService.evictUserCache(id);
+        }
     }
 }

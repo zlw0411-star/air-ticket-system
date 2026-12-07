@@ -14,7 +14,7 @@ function clearSession() {
   localStorage.removeItem('user')
   import('../stores/auth').then(({ useAuthStore }) => {
     try {
-      useAuthStore().logout()
+      useAuthStore().clearLocalSession()
     } catch (e) {
       // store not active yet; localStorage already cleared
     }

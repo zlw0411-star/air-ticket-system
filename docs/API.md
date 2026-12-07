@@ -6,12 +6,13 @@
 { "code": 0, "message": "ok", "data": {} }
 ```
 
-业务错误 `code != 0`。未登录返回 401，无权限返回 403。
+业务错误 `code != 0`。未登录返回 401，无权限返回 403，触发限流或并发防重返回 429。
 
 ## Auth
 
-- `POST /api/auth/register` `{username,password,realName,idCard,phone,email}`
-- `POST /api/auth/login` `{username,password}` -> `{token,user}`
+- `POST /api/auth/register` `{username,password,realName,idCard,phone,email}`（IP 限流：60s/5次）
+- `POST /api/auth/login` `{username,password}` -> `{token,user}`（IP 限流：60s/10次）
+- `POST /api/auth/logout`（将当前 JWT 写入 Redis 黑名单直至过期）
 - `GET /api/auth/me`
 
 ## User
@@ -28,7 +29,7 @@
 
 ## Order
 
-- `POST /api/orders` `{flightId,cabinType,passengers:[{name,idCard,phone}]}`
+- `POST /api/orders` `{flightId,cabinType,passengers:[{name,idCard,phone}]}`（用户限流：10s/3次 + Redis 下单防重锁）
 - `GET /api/orders`
 - `GET /api/orders/{id}`
 - `POST /api/orders/{id}/pay`

@@ -20,10 +20,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final UserMapper userMapper;
+    private final TokenBlacklistService tokenBlacklistService;
 
-    public JwtAuthenticationFilter(JwtService jwtService, UserMapper userMapper) {
+    public JwtAuthenticationFilter(JwtService jwtService,
+                                   UserMapper userMapper,
+                                   TokenBlacklistService tokenBlacklistService) {
         this.jwtService = jwtService;
         this.userMapper = userMapper;
+        this.tokenBlacklistService = tokenBlacklistService;
     }
 
     @Override
@@ -34,7 +38,19 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             try {
                 Claims claims = jwtService.parse(header.substring(7));
                 Long userId = Long.valueOf(claims.getSubject());
-                SysUser user = userMapper.selectById(userId);
+                if (tokenBlacklistService.isBlacklisted(claims.getId())
+                        || tokenBlacklistService.isRevokedBefore(userId, claims.getIssuedAt())) {
+                    SecurityContextHolder.clearContext();
+                    filterChain.doFilter(request, response);
+                    return;
+                }
+                SysUser user = tokenBlacklistService.getCachedUser(userId);
+                if (user == null) {
+                    user = userMapper.selectById(userId);
+                    if (user != null) {
+                        tokenBlacklistService.cacheUser(user);
+                    }
+                }
                 if (user != null && Boolean.TRUE.equals(user.getEnabled())) {
                     AuthUser authUser = new AuthUser(user);
                     UsernamePasswordAuthenticationToken authentication =

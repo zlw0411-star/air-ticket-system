@@ -18,6 +18,13 @@ spring:
     enabled: true
     locations: classpath:db/migration
     baseline-on-migrate: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DB:0}
+      timeout: 2s
   jackson:
     date-format: yyyy-MM-dd HH:mm:ss
     time-zone: Asia/Shanghai
@@ -40,6 +47,14 @@ app:
     expire-hours: 12
   order:
     pay-timeout-minutes: 15
+  redis:
+    enabled: ${APP_REDIS_ENABLED:true}
+    flight-detail-ttl-seconds: 300
+    flight-search-ttl-seconds: 60
+    cities-ttl-seconds: 1800
+    user-cache-ttl-seconds: 300
+    order-lock-seconds: 5
+    scheduler-lock-seconds: 50
 
 springdoc:
   swagger-ui:

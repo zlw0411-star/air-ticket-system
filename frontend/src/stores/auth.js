@@ -47,11 +47,18 @@ export const useAuthStore = defineStore('auth', {
       localStorage.setItem(TOKEN_KEY, data.token)
       localStorage.setItem(USER_KEY, JSON.stringify(data.user))
     },
-    logout() {
+    clearLocalSession() {
       this.token = ''
       this.user = null
       localStorage.removeItem(TOKEN_KEY)
       localStorage.removeItem(USER_KEY)
+    },
+    logout() {
+      const activeToken = this.token
+      if (activeToken) {
+        http.post('/auth/logout').catch(() => {})
+      }
+      this.clearLocalSession()
     }
   }
 })
