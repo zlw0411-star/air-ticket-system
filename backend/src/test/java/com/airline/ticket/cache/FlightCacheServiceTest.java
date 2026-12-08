@@ -52,6 +52,11 @@ class FlightCacheServiceTest {
 
         assertEquals("CA1234", result.getFlightNo());
         assertEquals(0, loaderCalls.get());
+
+        // Second read should hit L1 Caffeine cache without touching Redis again
+        FlightVO l1Result = cacheService.getDetail(10L, () -> new FlightVO());
+        assertEquals("CA1234", l1Result.getFlightNo());
+        verify(valueOps, times(1)).get(FlightCacheService.KEY_DETAIL_PREFIX + 10L);
     }
 
     @Test

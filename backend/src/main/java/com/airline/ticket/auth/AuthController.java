@@ -4,8 +4,8 @@ import com.airline.ticket.common.ApiResponse;
 import com.airline.ticket.ratelimit.RateLimit;
 import com.airline.ticket.security.JwtService;
 import com.airline.ticket.security.TokenBlacklistService;
-import com.airline.ticket.user.SysUser;
 import com.airline.ticket.user.UserService;
+import com.airline.ticket.user.UserVO;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.NotBlank;
@@ -65,11 +65,11 @@ public class AuthController {
     }
 
     @GetMapping("/me")
-    public ApiResponse<SysUser> me(Authentication authentication) {
+    public ApiResponse<UserVO> me(Authentication authentication) {
         if (authentication == null) {
             return ApiResponse.fail(401, "未登录");
         }
-        return ApiResponse.ok(userService.currentUser());
+        return ApiResponse.ok(UserVO.from(userService.currentUser()));
     }
 
     public record RegisterBody(

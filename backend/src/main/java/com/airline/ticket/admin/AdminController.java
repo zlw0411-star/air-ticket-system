@@ -5,8 +5,8 @@ import com.airline.ticket.common.PageResult;
 import com.airline.ticket.flight.FlightService;
 import com.airline.ticket.flight.FlightVO;
 import com.airline.ticket.order.OrderService;
-import com.airline.ticket.user.SysUser;
 import com.airline.ticket.user.UserService;
+import com.airline.ticket.user.UserVO;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -25,11 +25,11 @@ public class AdminController {
     }
 
     @GetMapping("/users")
-    public ApiResponse<PageResult<SysUser>> users(
+    public ApiResponse<PageResult<UserVO>> users(
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int size) {
-        return ApiResponse.ok(userService.adminList(keyword, page, size));
+        return ApiResponse.ok(userService.adminListVO(keyword, page, size));
     }
 
     @PutMapping("/users/{id}/status")

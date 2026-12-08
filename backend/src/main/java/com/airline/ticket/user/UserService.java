@@ -66,6 +66,11 @@ public class UserService {
         return new PageResult<>(result.getTotal(), result.getRecords());
     }
 
+    public PageResult<UserVO> adminListVO(String keyword, int page, int size) {
+        PageResult<SysUser> result = adminList(keyword, page, size);
+        return new PageResult<>(result.getTotal(), result.getRecords().stream().map(UserVO::from).toList());
+    }
+
     public void updateStatus(Long id, Boolean enabled) {
         SysUser user = userMapper.selectById(id);
         if (user == null) {

@@ -15,13 +15,13 @@ public class UserController {
     }
 
     @GetMapping("/profile")
-    public ApiResponse<SysUser> profile() {
-        return ApiResponse.ok(userService.currentUser());
+    public ApiResponse<UserVO> profile() {
+        return ApiResponse.ok(UserVO.from(userService.currentUser()));
     }
 
     @PutMapping("/profile")
-    public ApiResponse<SysUser> update(@RequestBody ProfileReq req) {
-        return ApiResponse.ok(userService.updateProfile(req.realName(), req.phone(), req.email()));
+    public ApiResponse<UserVO> update(@RequestBody ProfileReq req) {
+        return ApiResponse.ok(UserVO.from(userService.updateProfile(req.realName(), req.phone(), req.email())));
     }
 
     @PutMapping("/password")

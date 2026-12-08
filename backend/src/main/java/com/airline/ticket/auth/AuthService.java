@@ -4,6 +4,7 @@ import com.airline.ticket.common.BusinessException;
 import com.airline.ticket.security.JwtService;
 import com.airline.ticket.user.SysUser;
 import com.airline.ticket.user.UserMapper;
+import com.airline.ticket.user.UserVO;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -55,7 +56,7 @@ public class AuthService {
     }
 
     private Map<String, Object> loginPayload(SysUser user) {
-        return Map.of("token", jwtService.generate(user), "user", user);
+        return Map.of("token", jwtService.generate(user), "user", UserVO.from(user));
     }
 
     private boolean isBlank(String value) {

@@ -55,6 +55,13 @@ app:
     user-cache-ttl-seconds: 300
     order-lock-seconds: 5
     scheduler-lock-seconds: 50
+    local-cache-ttl-seconds: 20
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
 
 springdoc:
   swagger-ui:

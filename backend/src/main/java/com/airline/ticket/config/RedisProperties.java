@@ -15,4 +15,5 @@ public class RedisProperties {
     private long userCacheTtlSeconds = 300;
     private long orderLockSeconds = 5;
     private long schedulerLockSeconds = 50;
+    private long localCacheTtlSeconds = 20;
 }

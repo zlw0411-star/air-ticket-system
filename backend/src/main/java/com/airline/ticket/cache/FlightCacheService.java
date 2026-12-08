@@ -6,6 +6,8 @@ import com.airline.ticket.config.RedisProperties;
 import com.airline.ticket.flight.FlightVO;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -34,6 +36,8 @@ public class FlightCacheService {
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
     private final RedisProperties properties;
+    private final Cache<Long, FlightVO> detailL1Cache;
+    private final Cache<String, List<String>> citiesL1Cache;
 
     public FlightCacheService(StringRedisTemplate redisTemplate,
                               ObjectMapper objectMapper,
@@ -41,6 +45,15 @@ public class FlightCacheService {
         this.redisTemplate = redisTemplate;
         this.objectMapper = objectMapper;
         this.properties = properties;
+        long l1Ttl = properties != null ? Math.max(5L, properties.getLocalCacheTtlSeconds()) : 20L;
+        this.detailL1Cache = Caffeine.newBuilder()
+                .maximumSize(500)
+                .expireAfterWrite(Duration.ofSeconds(l1Ttl))
+                .build();
+        this.citiesL1Cache = Caffeine.newBuilder()
+                .maximumSize(8)
+                .expireAfterWrite(Duration.ofSeconds(l1Ttl * 3))
+                .build();
     }
 
     public static FlightCacheService noop() {
@@ -53,6 +66,10 @@ public class FlightCacheService {
         if (!isEnabled() || flightId == null) {
             return loader.get();
         }
+        FlightVO l1Hit = detailL1Cache.getIfPresent(flightId);
+        if (l1Hit != null) {
+            return l1Hit;
+        }
         String key = KEY_DETAIL_PREFIX + flightId;
         try {
             String cached = redisTemplate.opsForValue().get(key);
@@ -60,7 +77,9 @@ public class FlightCacheService {
                 throw new BusinessException("航班不存在");
             }
             if (StringUtils.hasText(cached)) {
-                return objectMapper.readValue(cached, FlightVO.class);
+                FlightVO vo = objectMapper.readValue(cached, FlightVO.class);
+                detailL1Cache.put(flightId, vo);
+                return vo;
             }
         } catch (BusinessException ex) {
             throw ex;
@@ -72,6 +91,9 @@ public class FlightCacheService {
         try {
             FlightVO vo = loader.get();
             writeJson(key, vo, withJitter(properties.getFlightDetailTtlSeconds(), 30));
+            if (vo != null) {
+                detailL1Cache.put(flightId, vo);
+            }
             return vo;
         } catch (BusinessException ex) {
             if ("航班不存在".equals(ex.getMessage())) {
@@ -85,10 +107,16 @@ public class FlightCacheService {
         if (!isEnabled()) {
             return loader.get();
         }
+        List<String> l1Hit = citiesL1Cache.getIfPresent(KEY_CITIES);
+        if (l1Hit != null) {
+            return l1Hit;
+        }
         try {
             String cached = redisTemplate.opsForValue().get(KEY_CITIES);
             if (StringUtils.hasText(cached)) {
-                return objectMapper.readValue(cached, new TypeReference<List<String>>() {});
+                List<String> cities = objectMapper.readValue(cached, new TypeReference<List<String>>() {});
+                citiesL1Cache.put(KEY_CITIES, cities);
+                return cities;
             }
         } catch (Exception ex) {
             log.warn("Redis read failed for {}, fallback to DB: {}", KEY_CITIES, ex.getMessage());
@@ -96,6 +124,9 @@ public class FlightCacheService {
         }
         List<String> cities = loader.get();
         writeJson(KEY_CITIES, cities, withJitter(properties.getCitiesTtlSeconds(), 60));
+        if (cities != null) {
+            citiesL1Cache.put(KEY_CITIES, cities);
+        }
         return cities;
     }
 
@@ -148,6 +179,12 @@ public class FlightCacheService {
     public void evictFlightNow(Long flightId, boolean evictCities) {
         if (!isEnabled()) {
             return;
+        }
+        if (flightId != null) {
+            detailL1Cache.invalidate(flightId);
+        }
+        if (evictCities) {
+            citiesL1Cache.invalidateAll();
         }
         try {
             if (flightId != null) {
