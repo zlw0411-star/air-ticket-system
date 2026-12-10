@@ -4,11 +4,11 @@
 
 ## 技术栈
 
-- 前端：Vue 3 + Vite + Element Plus + Vue Router + Pinia + Axios
-- 后端：Java 17 + Spring Boot 3.2.5 + Spring Security + JWT + Spring Data Redis
-- 数据访问：MyBatis-Plus
-- 数据库与缓存：MySQL 8 + Flyway + Redis 7（支持优雅降级）
-- 接口文档：Swagger / Springdoc OpenAPI
+- 前端：Vue 3 + TypeScript + Vite + Element Plus + Vue Router + Pinia + Axios + Vitest + Playwright
+- 后端：Java 21（虚拟线程）+ Spring Boot 3.4 + Spring Modulith + Spring Security + JWT + Resilience4j
+- 数据与消息：MySQL 8 + Flyway（V1~V4）+ Caffeine/Redis 7 两级缓存 + RabbitMQ 延时死信队列（支持优雅降级）
+- 智能与观测：OpenAI 兼容 AI 航旅助手（含内置实时工具路由降级）+ Micrometer Tracing / OpenTelemetry + Prometheus + Swagger OpenAPI
+- 测试：JUnit 5 + Mockito + Testcontainers（真实 MySQL 8 容器集成测试）+ Vitest + Playwright
 
 ## 目录结构
 
@@ -96,10 +96,11 @@ npm run dev
 
 ## 演示账号
 
-| 角色 | 账号 | 密码 |
-|------|------|------|
-| 管理员 | admin | Admin123 |
-| 乘客 | user | User123 |
+| 角色 | 账号 | 密码 | 说明 |
+|------|------|------|------|
+| 管理员 | admin | Admin123 | 用户/VIP等级/航班/订单/趋势报表 |
+| 值机代理 | agent | Agent123 | 选乘客代订、指定 VIP 折扣、协助改签退票（自带 ¥20000 初始钱包） |
+| 乘客 | user | User123 | 银卡会员（95 折），自带 ¥5000 初始航空钱包 |
 
 新注册账号默认为乘客角色。
 

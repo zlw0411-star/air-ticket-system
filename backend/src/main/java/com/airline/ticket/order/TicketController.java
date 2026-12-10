@@ -13,13 +13,18 @@ public class TicketController {
     }
 
     @PostMapping("/{id}/refund")
-    public ApiResponse<OrderService.OrderDetailVO> refund(@PathVariable Long id) {
-        return ApiResponse.ok(orderService.refund(id));
+    public ApiResponse<OrderService.OrderDetailVO> refund(
+            @PathVariable Long id,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
+        return ApiResponse.ok(orderService.refund(id, idempotencyKey));
     }
 
     @PostMapping("/{id}/reschedule")
-    public ApiResponse<OrderService.OrderDetailVO> reschedule(@PathVariable Long id, @RequestBody RescheduleReq req) {
-        return ApiResponse.ok(orderService.reschedule(id, req.targetFlightId(), req.cabinType()));
+    public ApiResponse<OrderService.OrderDetailVO> reschedule(
+            @PathVariable Long id,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @RequestBody RescheduleReq req) {
+        return ApiResponse.ok(orderService.reschedule(id, req.targetFlightId(), req.cabinType(), idempotencyKey));
     }
 
     public record RescheduleReq(Long targetFlightId, String cabinType) {}

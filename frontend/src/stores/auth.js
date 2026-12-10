@@ -30,7 +30,8 @@ export const useAuthStore = defineStore('auth', {
   }),
   getters: {
     isLogin: (s) => !!s.token,
-    isAdmin: (s) => s.user?.role === 'ADMIN'
+    isAdmin: (s) => s.user?.role === 'ADMIN',
+    isAgent: (s) => s.user?.role === 'AGENT' || s.user?.role === 'ADMIN'
   },
   actions: {
     async login(payload) {
@@ -52,6 +53,12 @@ export const useAuthStore = defineStore('auth', {
       this.user = null
       localStorage.removeItem(TOKEN_KEY)
       localStorage.removeItem(USER_KEY)
+    },
+    async refreshProfile() {
+      if (!this.token) return
+      const user = await http.get('/users/profile')
+      this.user = user
+      localStorage.setItem(USER_KEY, JSON.stringify(user))
     },
     logout() {
       const activeToken = this.token

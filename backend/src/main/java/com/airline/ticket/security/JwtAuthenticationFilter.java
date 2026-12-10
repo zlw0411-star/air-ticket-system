@@ -38,8 +38,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             try {
                 Claims claims = jwtService.parse(header.substring(7));
                 Long userId = Long.valueOf(claims.getSubject());
+                Long iatMs = claims.get("iat_ms", Long.class);
+                java.util.Date effectiveIssuedAt = iatMs != null ? new java.util.Date(iatMs) : claims.getIssuedAt();
                 if (tokenBlacklistService.isBlacklisted(claims.getId())
-                        || tokenBlacklistService.isRevokedBefore(userId, claims.getIssuedAt())) {
+                        || tokenBlacklistService.isRevokedBefore(userId, effectiveIssuedAt)) {
                     SecurityContextHolder.clearContext();
                     filterChain.doFilter(request, response);
                     return;

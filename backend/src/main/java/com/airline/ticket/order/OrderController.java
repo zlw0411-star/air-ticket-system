@@ -32,14 +32,16 @@ public class OrderController {
 
     @PostMapping
     @RateLimit(scene = "order_create", keyType = RateLimit.KeyType.USER, windowSeconds = 10, maxRequests = 3)
-    public ApiResponse<OrderService.OrderDetailVO> create(@RequestBody OrderService.CreateOrderReq req) {
+    public ApiResponse<OrderService.OrderDetailVO> create(
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @RequestBody OrderService.CreateOrderReq req) {
         String lockKey = buildCreateLockKey(req);
         Optional<String> lockToken = redisLockService.tryLock(lockKey, redisProperties.getOrderLockSeconds(), true);
         if (lockToken.isEmpty()) {
             throw new BusinessException(429, "请勿重复提交订单，请稍后再试");
         }
         try {
-            return ApiResponse.ok(orderService.create(req));
+            return ApiResponse.ok(orderService.create(req, idempotencyKey));
         } finally {
             redisLockService.unlock(lockKey, lockToken.get());
         }
@@ -67,12 +69,16 @@ public class OrderController {
     }
 
     @PostMapping("/{id}/pay")
-    public ApiResponse<OrderService.OrderDetailVO> pay(@PathVariable Long id) {
-        return ApiResponse.ok(orderService.pay(id));
+    public ApiResponse<OrderService.OrderDetailVO> pay(
+            @PathVariable Long id,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
+        return ApiResponse.ok(orderService.pay(id, idempotencyKey));
     }
 
     @PostMapping("/{id}/cancel")
-    public ApiResponse<OrderService.OrderDetailVO> cancel(@PathVariable Long id) {
-        return ApiResponse.ok(orderService.cancel(id));
+    public ApiResponse<OrderService.OrderDetailVO> cancel(
+            @PathVariable Long id,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
+        return ApiResponse.ok(orderService.cancel(id, idempotencyKey));
     }
 }

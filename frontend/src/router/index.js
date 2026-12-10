@@ -14,6 +14,7 @@ const routes = [
       { path: 'book/:id', component: () => import('../views/passenger/Book.vue'), meta: { auth: true } },
       { path: 'orders', component: () => import('../views/passenger/Orders.vue'), meta: { auth: true } },
       { path: 'orders/:id', component: () => import('../views/passenger/OrderDetail.vue'), meta: { auth: true } },
+      { path: 'wallet', component: () => import('../views/passenger/Wallet.vue'), meta: { auth: true } },
       { path: 'profile', component: () => import('../views/passenger/Profile.vue'), meta: { auth: true } }
     ]
   },
@@ -25,7 +26,8 @@ const routes = [
       { path: '', component: () => import('../views/admin/Dashboard.vue') },
       { path: 'users', component: () => import('../views/admin/Users.vue') },
       { path: 'flights', component: () => import('../views/admin/Flights.vue') },
-      { path: 'orders', component: () => import('../views/admin/Orders.vue') }
+      { path: 'orders', component: () => import('../views/admin/Orders.vue') },
+      { path: 'observability', component: () => import('../views/admin/Observability.vue') }
     ]
   }
 ]

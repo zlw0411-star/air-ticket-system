@@ -1,36 +1,38 @@
 services:
   mysql:
     image: mysql:8.0
-    container_name: air-ticket-mysql
     environment:
       MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-root123456}
       MYSQL_DATABASE: ${DB_NAME:-airline_ticket}
-      TZ: Asia/Shanghai
     ports:
       - "${DB_PORT:-3306}:3306"
     command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p\"$$MYSQL_ROOT_PASSWORD\""]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
       interval: 10s
       timeout: 5s
       retries: 10
-    volumes:
-      - mysql_data:/var/lib/mysql
 
   redis:
     image: redis:7-alpine
-    container_name: air-ticket-redis
     ports:
       - "${REDIS_PORT:-6379}:6379"
-    command: redis-server --appendonly yes
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
-      timeout: 3s
-      retries: 5
-    volumes:
-      - redis_data:/data
+      timeout: 5s
+      retries: 10
 
-volumes:
-  mysql_data:
-  redis_data:
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 5s
+      retries: 10

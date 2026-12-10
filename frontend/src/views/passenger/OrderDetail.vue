@@ -1,9 +1,18 @@
 <template>
   <div class="page-wrap" v-if="detail">
     <el-card>
-      <h3>订单 {{ detail.order.orderNo }}</h3>
-      <p>状态：{{ orderStatusText(detail.order.status) }}　金额：¥{{ detail.order.totalAmount }}　已付：¥{{ detail.order.paidAmount }}</p>
-      <el-button v-if="detail.order.status === 'PENDING_PAYMENT'" type="primary" @click="pay">模拟支付</el-button>
+      <h3>
+        订单 {{ detail.order.orderNo }}
+        <el-tag v-if="detail.order.agentUserId" size="small" type="warning" style="margin-left: 8px">代理代订</el-tag>
+      </h3>
+      <p>
+        状态：{{ orderStatusText(detail.order.status) }}　
+        <span v-if="Number(detail.order.discountAmount) > 0">
+          原价：¥{{ detail.order.originalAmount }}（{{ Math.round((detail.order.discountRate || 1) * 100) }}% 会员价，省 ¥{{ detail.order.discountAmount }}）　
+        </span>
+        应付：¥{{ detail.order.totalAmount }}　已付：¥{{ detail.order.paidAmount }}
+      </p>
+      <el-button v-if="detail.order.status === 'PENDING_PAYMENT'" type="primary" @click="pay">航空钱包支付</el-button>
       <el-button v-if="detail.order.status === 'PENDING_PAYMENT'" @click="cancel">取消订单</el-button>
       <el-table :data="detail.tickets" style="margin-top:16px">
         <el-table-column prop="ticket.ticketNo" label="票号" />
@@ -47,25 +56,40 @@ import { onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '../../api/http'
+import { useAuthStore } from '../../stores/auth'
+import { newOperationId } from '../../utils/pricing'
+
 const route = useRoute()
+const auth = useAuthStore()
 const detail = ref(null)
 const show = ref(false)
 const currentTicket = ref(null)
 const rescheduleCabin = ref('ECONOMY')
 const flights = ref([])
 const q = reactive({ date: '' })
+
 async function load() { detail.value = await http.get('/orders/' + route.params.id) }
 onMounted(load)
+
 function orderStatusText(s) { return ({ PENDING_PAYMENT: '待支付', PAID: '已支付', CANCELLED: '已取消', REFUNDED: '已退票' })[s] || s }
 function ticketStatusText(s) { return ({ PENDING: '待出票', ISSUED: '已出票', RESCHEDULED: '已改签', REFUNDED: '已退票', CANCELLED: '已取消' })[s] || s }
 function cabinText(s) { return s === 'BUSINESS' ? '商务舱' : '经济舱' }
 function canChange(s) { return s === 'ISSUED' || s === 'RESCHEDULED' }
-async function pay() { await http.post(`/orders/${detail.value.order.id}/pay`); ElMessage.success('支付成功'); load() }
-async function cancel() { await http.post(`/orders/${detail.value.order.id}/cancel`); load() }
+
+async function pay() {
+  await http.post(`/orders/${detail.value.order.id}/pay`, {}, { headers: { 'Idempotency-Key': newOperationId() } })
+  await auth.refreshProfile().catch(() => {})
+  ElMessage.success('钱包扣款成功')
+  load()
+}
+async function cancel() {
+  await http.post(`/orders/${detail.value.order.id}/cancel`, {}, { headers: { 'Idempotency-Key': newOperationId() } })
+  load()
+}
 async function refund(id) {
-  await ElMessageBox.confirm('确认退票？将按退票规则退款')
-  await http.post(`/tickets/${id}/refund`)
-  ElMessage.success('退票成功')
+  await ElMessageBox.confirm('确认退票？退款将原路退回航空钱包')
+  await http.post(`/tickets/${id}/refund`, {}, { headers: { 'Idempotency-Key': newOperationId() } })
+  ElMessage.success('退票成功，已退款至航空钱包')
   load()
 }
 function openReschedule(row) {
@@ -81,8 +105,12 @@ async function search() {
   flights.value = data.records.filter(x => x.id !== f.id)
 }
 async function doReschedule(id) {
-  await http.post(`/tickets/${currentTicket.value.ticket.id}/reschedule`, { targetFlightId: id, cabinType: rescheduleCabin.value })
-  ElMessage.success('改签成功')
+  await http.post(
+    `/tickets/${currentTicket.value.ticket.id}/reschedule`,
+    { targetFlightId: id, cabinType: rescheduleCabin.value },
+    { headers: { 'Idempotency-Key': newOperationId() } }
+  )
+  ElMessage.success('改签成功，差价已通过航空钱包结算')
   show.value = false
   load()
 }

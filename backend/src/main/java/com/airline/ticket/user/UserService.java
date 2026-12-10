@@ -18,15 +18,18 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final TokenBlacklistService tokenBlacklistService;
     private final JwtService jwtService;
+    private final VipLevelService vipLevelService;
 
     public UserService(UserMapper userMapper,
                        PasswordEncoder passwordEncoder,
                        TokenBlacklistService tokenBlacklistService,
-                       JwtService jwtService) {
+                       JwtService jwtService,
+                       VipLevelService vipLevelService) {
         this.userMapper = userMapper;
         this.passwordEncoder = passwordEncoder;
         this.tokenBlacklistService = tokenBlacklistService;
         this.jwtService = jwtService;
+        this.vipLevelService = vipLevelService;
     }
 
     public SysUser currentUser() {
@@ -66,9 +69,21 @@ public class UserService {
         return new PageResult<>(result.getTotal(), result.getRecords());
     }
 
+    public UserVO toVO(SysUser user) {
+        if (user == null) {
+            return null;
+        }
+        VipLevel level = vipLevelService.findById(user.getVipLevelId());
+        return UserVO.from(user, level);
+    }
+
+    public UserVO currentUserVO() {
+        return toVO(currentUser());
+    }
+
     public PageResult<UserVO> adminListVO(String keyword, int page, int size) {
         PageResult<SysUser> result = adminList(keyword, page, size);
-        return new PageResult<>(result.getTotal(), result.getRecords().stream().map(UserVO::from).toList());
+        return new PageResult<>(result.getTotal(), result.getRecords().stream().map(this::toVO).toList());
     }
 
     public void updateStatus(Long id, Boolean enabled) {

@@ -7,19 +7,29 @@ import com.airline.ticket.flight.FlightVO;
 import com.airline.ticket.order.OrderService;
 import com.airline.ticket.user.UserService;
 import com.airline.ticket.user.UserVO;
+import com.airline.ticket.user.VipLevel;
+import com.airline.ticket.user.VipLevelService;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 
 @RestController
 @RequestMapping("/api/admin")
 public class AdminController {
     private final UserService userService;
+    private final VipLevelService vipLevelService;
     private final FlightService flightService;
     private final OrderService orderService;
 
-    public AdminController(UserService userService, FlightService flightService, OrderService orderService) {
+    public AdminController(UserService userService,
+                           VipLevelService vipLevelService,
+                           FlightService flightService,
+                           OrderService orderService) {
         this.userService = userService;
+        this.vipLevelService = vipLevelService;
         this.flightService = flightService;
         this.orderService = orderService;
     }
@@ -36,6 +46,27 @@ public class AdminController {
     public ApiResponse<Void> userStatus(@PathVariable Long id, @RequestBody StatusReq req) {
         userService.updateStatus(id, req.enabled());
         return ApiResponse.ok();
+    }
+
+    @PutMapping("/users/{id}/vip")
+    public ApiResponse<Void> assignVip(@PathVariable Long id, @RequestBody AssignVipReq req) {
+        vipLevelService.assignToUser(id, req.vipLevelId());
+        return ApiResponse.ok();
+    }
+
+    @GetMapping("/vip-levels")
+    public ApiResponse<List<VipLevel>> vipLevels() {
+        return ApiResponse.ok(vipLevelService.listAll());
+    }
+
+    @PostMapping("/vip-levels")
+    public ApiResponse<VipLevel> createVipLevel(@RequestBody VipLevelService.VipSaveReq req) {
+        return ApiResponse.ok(vipLevelService.save(req));
+    }
+
+    @PutMapping("/vip-levels/{id}")
+    public ApiResponse<VipLevel> updateVipLevel(@PathVariable Long id, @RequestBody VipLevelService.VipSaveReq req) {
+        return ApiResponse.ok(vipLevelService.update(id, req));
     }
 
     @GetMapping("/flights")
@@ -70,10 +101,13 @@ public class AdminController {
     }
 
     @GetMapping("/statistics")
-    public ApiResponse<Map<String, Object>> statistics() {
-        return ApiResponse.ok(orderService.statistics());
+    public ApiResponse<Map<String, Object>> statistics(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+        return ApiResponse.ok(orderService.statistics(startDate, endDate));
     }
 
     public record StatusReq(Boolean enabled) {}
+    public record AssignVipReq(Long vipLevelId) {}
     public record FlightStatusReq(String status) {}
 }

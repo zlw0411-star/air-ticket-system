@@ -35,14 +35,16 @@ public class JwtService {
     }
 
     public String generate(SysUser user) {
-        Date now = new Date();
+        long nowMs = System.currentTimeMillis();
+        Date now = new Date(nowMs);
         return Jwts.builder()
                 .id(UUID.randomUUID().toString())
                 .subject(String.valueOf(user.getId()))
                 .claim("username", user.getUsername())
                 .claim("role", user.getRole())
+                .claim("iat_ms", nowMs)
                 .issuedAt(now)
-                .expiration(new Date(now.getTime() + expireMillis))
+                .expiration(new Date(nowMs + expireMillis))
                 .signWith(key)
                 .compact();
     }

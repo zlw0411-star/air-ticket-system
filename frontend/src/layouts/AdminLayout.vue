@@ -7,6 +7,7 @@
         <el-menu-item index="/admin/users">用户管理</el-menu-item>
         <el-menu-item index="/admin/flights">航班管理</el-menu-item>
         <el-menu-item index="/admin/orders">订单管理</el-menu-item>
+        <el-menu-item index="/admin/observability">系统监控与审计</el-menu-item>
       </el-menu>
     </el-aside>
     <el-container>

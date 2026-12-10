@@ -21,6 +21,7 @@ public class SysUser {
     private String phone;
     private String email;
     private String role;
+    private Long vipLevelId;
     private Boolean enabled;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

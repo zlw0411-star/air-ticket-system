@@ -39,6 +39,8 @@ public class FlightService {
     public PageResult<FlightVO> search(String departureCity, String arrivalCity, LocalDate date, int page, int size) {
         return flightCacheService.getSearch(departureCity, arrivalCity, date, page, size, () -> {
             LambdaQueryWrapper<Flight> wrapper = new LambdaQueryWrapper<>();
+            wrapper.eq(Flight::getStatus, "SCHEDULED")
+                    .gt(Flight::getDepartureTime, LocalDateTime.now());
             if (StringUtils.hasText(departureCity)) {
                 wrapper.eq(Flight::getDepartureCity, departureCity);
             }
