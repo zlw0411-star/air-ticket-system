@@ -16,4 +16,16 @@ public interface TicketMapper extends BaseMapper<Ticket> {
               AND seat_no IS NOT NULL
             """)
     List<String> selectOccupiedSeats(@Param("flightId") Long flightId);
+
+    /**
+     * 当前读（FOR UPDATE）：避免 MySQL REPEATABLE READ 快照读导致多事务并发抢同一物理座位重座。
+     */
+    @Select("""
+            SELECT seat_no FROM ticket
+            WHERE flight_id = #{flightId}
+              AND status IN ('PENDING', 'ISSUED', 'RESCHEDULED')
+              AND seat_no IS NOT NULL
+            FOR UPDATE
+            """)
+    List<String> selectOccupiedSeatsForUpdate(@Param("flightId") Long flightId);
 }

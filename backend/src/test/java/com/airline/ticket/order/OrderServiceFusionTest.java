@@ -226,7 +226,7 @@ class OrderServiceFusionTest {
         when(flightService.requireFlight(10L)).thenReturn(flight);
         when(flightService.requireInventory(10L, "ECONOMY")).thenReturn(inv);
         when(vipLevelService.resolveDiscountRate(2L)).thenReturn(BigDecimal.ONE);
-        when(ticketMapper.selectOccupiedSeats(10L)).thenReturn(List.of());
+        when(ticketMapper.selectOccupiedSeatsForUpdate(10L)).thenReturn(List.of());
 
         OrderService.CreateOrderReq crossCabin = new OrderService.CreateOrderReq(
                 10L, "ECONOMY",
@@ -283,7 +283,7 @@ class OrderServiceFusionTest {
 
         when(flightService.requireInventory(10L, "BUSINESS")).thenReturn(bizInv);
         when(orderMapper.selectById(50L)).thenReturn(order);
-        when(ticketMapper.selectOccupiedSeats(10L)).thenReturn(List.of("1A", "6A"));
+        when(ticketMapper.selectOccupiedSeatsForUpdate(10L)).thenReturn(List.of("1A", "6A"));
         when(ticketMapper.selectList(any())).thenReturn(List.of(ticket));
         when(flightService.detail(10L)).thenReturn(new FlightVO());
 

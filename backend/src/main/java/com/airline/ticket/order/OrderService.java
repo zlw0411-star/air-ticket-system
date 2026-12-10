@@ -158,7 +158,7 @@ public class OrderService {
         order.setPayDeadline(LocalDateTime.now().plusMinutes(payTimeoutMinutes));
         orderMapper.insert(order);
 
-        List<String> dbOccupied = ticketMapper.selectOccupiedSeats(flight.getId());
+        List<String> dbOccupied = ticketMapper.selectOccupiedSeatsForUpdate(flight.getId());
         java.util.Set<String> occupied = new java.util.HashSet<>(dbOccupied != null ? dbOccupied : List.of());
         for (PassengerReq passenger : req.passengers()) {
             String assignedSeat = resolveSeat(passenger.seatNo(), cabin, occupied);
@@ -367,7 +367,7 @@ public class OrderService {
             ticket.setOriginalFlightId(fromFlightId);
         }
         // 为目标航班与新舱位重新分配不冲突的合法物理座位
-        List<String> targetDbOccupied = ticketMapper.selectOccupiedSeats(targetFlightId);
+        List<String> targetDbOccupied = ticketMapper.selectOccupiedSeatsForUpdate(targetFlightId);
         java.util.Set<String> targetOccupied = new java.util.HashSet<>(targetDbOccupied != null ? targetDbOccupied : List.of());
         if (targetFlightId.equals(fromFlightId) && ticket.getSeatNo() != null) {
             targetOccupied.remove(ticket.getSeatNo());
