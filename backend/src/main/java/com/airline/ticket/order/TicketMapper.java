@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 import java.util.List;
 
@@ -28,4 +29,14 @@ public interface TicketMapper extends BaseMapper<Ticket> {
             FOR UPDATE
             """)
     List<String> selectOccupiedSeatsForUpdate(@Param("flightId") Long flightId);
+
+    @Update("""
+            UPDATE ticket
+            SET status = #{toStatus}
+            WHERE id = #{id}
+              AND status = #{fromStatus}
+            """)
+    int compareAndSetStatus(@Param("id") Long id,
+                            @Param("fromStatus") String fromStatus,
+                            @Param("toStatus") String toStatus);
 }

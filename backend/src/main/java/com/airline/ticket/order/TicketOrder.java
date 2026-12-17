@@ -16,6 +16,7 @@ public class TicketOrder {
     private String orderNo;
     private Long userId;
     private Long agentUserId;
+    private Long payerUserId;
     private BigDecimal originalAmount;
     private BigDecimal discountRate;
     private BigDecimal discountAmount;

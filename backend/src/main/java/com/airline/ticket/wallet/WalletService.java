@@ -54,6 +54,7 @@ public class WalletService {
         }
     }
 
+    @Transactional
     public UserWallet getWallet(Long userId) {
         return ensureWallet(userId);
     }
@@ -117,6 +118,13 @@ public class WalletService {
 
         ensureWallet(userId);
         UserWallet locked = walletMapper.selectForUpdate(userId);
+        WalletTransaction lockedExisting = findByOperationId(opId);
+        if (lockedExisting != null) {
+            if (!lockedExisting.getUserId().equals(userId)) {
+                throw new BusinessException(409, "操作编号冲突");
+            }
+            return locked;
+        }
         if (locked.getBalance().compareTo(normalized) < 0) {
             throw new BusinessException(400, "航空钱包余额不足，当前余额 ¥" + locked.getBalance() + "，需支付 ¥" + normalized);
         }
@@ -150,6 +158,13 @@ public class WalletService {
 
         ensureWallet(userId);
         UserWallet locked = walletMapper.selectForUpdate(userId);
+        WalletTransaction lockedExisting = findByOperationId(opId);
+        if (lockedExisting != null) {
+            if (!lockedExisting.getUserId().equals(userId)) {
+                throw new BusinessException(409, "操作编号冲突");
+            }
+            return locked;
+        }
         BigDecimal newBalance = locked.getBalance().add(normalized).setScale(2, RoundingMode.HALF_UP);
         locked.setBalance(newBalance);
         locked.setVersion(locked.getVersion() + 1);

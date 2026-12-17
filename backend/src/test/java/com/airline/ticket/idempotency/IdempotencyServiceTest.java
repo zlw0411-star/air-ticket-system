@@ -61,4 +61,21 @@ class IdempotencyServiceTest {
         assertThrows(BusinessException.class, () ->
                 service.execute(1L, "ORDER_PAY", "bad key!", String.class, () -> "OK"));
     }
+
+    @Test
+    void replaysCompletedRecordViaCurrentReadOnDuplicateKey() {
+        IdempotencyRecord completed = new IdempotencyRecord();
+        completed.setStatus("COMPLETED");
+        completed.setResponseJson("\"CONCURRENT-OK\"");
+
+        when(mapper.selectOne(any())).thenReturn(null);
+        when(mapper.insert(any(IdempotencyRecord.class)))
+                .thenThrow(new org.springframework.dao.DuplicateKeyException("dup"));
+        when(mapper.selectCurrentByKey(1L, "ORDER_PAY", "33333333-3333-4333-8333-333333333333"))
+                .thenReturn(completed);
+
+        String result = service.execute(1L, "ORDER_PAY", "33333333-3333-4333-8333-333333333333",
+                String.class, () -> "SHOULD-NOT-RUN");
+        assertEquals("CONCURRENT-OK", result);
+    }
 }

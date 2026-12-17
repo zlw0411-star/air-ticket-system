@@ -21,7 +21,7 @@ air-ticket-system
 
 ## 环境要求
 
-- JDK 17，通过 `JAVA_HOME` 指定
+- JDK 21，通过 `JAVA_HOME` 指定
 - Maven 3.9+，通过 `MAVEN_HOME` 指定
 - MySQL 8，默认连接 `localhost:3306`，可用 `DB_*` 环境变量覆盖
 - Redis 7（可选，默认 `localhost:6379`，可用 `REDIS_*` 覆盖，设置 `APP_REDIS_ENABLED=false` 或 Redis 不可用时自动降级到数据库）

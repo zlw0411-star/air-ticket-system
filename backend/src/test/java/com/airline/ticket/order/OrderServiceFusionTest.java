@@ -199,15 +199,111 @@ class OrderServiceFusionTest {
         wallet.setTotalSpent(new BigDecimal("500.00"));
 
         when(orderMapper.selectById(50L)).thenReturn(order);
+        when(orderMapper.markPaidIfPending(eq(50L), eq(new BigDecimal("500.00")), any(LocalDateTime.class), eq(2L)))
+                .thenReturn(1);
         when(ticketMapper.selectList(any())).thenReturn(List.of(ticket));
+        when(ticketMapper.compareAndSetStatus(60L, "PENDING", "ISSUED")).thenReturn(1);
         when(flightService.detail(10L)).thenReturn(new FlightVO());
         when(walletService.debitForOrder(eq(2L), eq(50L), eq("TICKET_PAY"), eq(new BigDecimal("500.00")), anyString(), anyString()))
                 .thenReturn(wallet);
 
         OrderService.OrderDetailVO vo = orderService.pay(50L, "op-pay-50");
         assertEquals("PAID", vo.order().getStatus());
+        assertEquals(2L, vo.order().getPayerUserId());
         assertEquals("ISSUED", ticket.getStatus());
-        verify(eventPublisher).publishEvent(any(OrderPaidEvent.class));
+        ArgumentCaptor<OrderPaidEvent> eventCaptor = ArgumentCaptor.forClass(OrderPaidEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+        assertEquals(new BigDecimal("500.00"), eventCaptor.getValue().totalSpent());
+    }
+
+    @Test
+    void agentPayDoesNotLeakAgentSpendToPassengerVipAndRefundReturnsToPayer() {
+        loginAs(3L, "agent", "AGENT");
+        TicketOrder order = new TicketOrder();
+        order.setId(51L);
+        order.setOrderNo("AT51");
+        order.setUserId(2L);
+        order.setAgentUserId(3L);
+        order.setTotalAmount(new BigDecimal("600.00"));
+        order.setPaidAmount(BigDecimal.ZERO);
+        order.setStatus("PENDING_PAYMENT");
+        order.setPayDeadline(LocalDateTime.now().plusMinutes(10));
+
+        Ticket ticket = new Ticket();
+        ticket.setId(61L);
+        ticket.setTicketNo("TN61");
+        ticket.setOrderId(51L);
+        ticket.setUserId(2L);
+        ticket.setFlightId(10L);
+        ticket.setCabinType("ECONOMY");
+        ticket.setPrice(new BigDecimal("600.00"));
+        ticket.setStatus("PENDING");
+
+        UserWallet agentWallet = new UserWallet();
+        agentWallet.setUserId(3L);
+        agentWallet.setBalance(new BigDecimal("19400.00"));
+        agentWallet.setTotalSpent(new BigDecimal("50000.00"));
+
+        when(orderMapper.selectById(51L)).thenReturn(order);
+        when(orderMapper.markPaidIfPending(eq(51L), eq(new BigDecimal("600.00")), any(LocalDateTime.class), eq(3L)))
+                .thenReturn(1);
+        when(ticketMapper.selectList(any())).thenReturn(List.of(ticket));
+        when(ticketMapper.compareAndSetStatus(61L, "PENDING", "ISSUED")).thenReturn(1);
+        when(flightService.detail(10L)).thenReturn(new FlightVO());
+
+        // 传入超过 36 位（48位）的合法 Idempotency-Key，验证自动折叠为 <=36 位 UUID 传给钱包
+        String longIdemKey = "agent-pay-idempotency-key-1234567890-abcdef123456";
+        ArgumentCaptor<String> walletOpCaptor = ArgumentCaptor.forClass(String.class);
+        when(walletService.debitForOrder(eq(3L), eq(51L), eq("TICKET_PAY"), eq(new BigDecimal("600.00")), anyString(), walletOpCaptor.capture()))
+                .thenReturn(agentWallet);
+
+        orderService.pay(51L, longIdemKey);
+        assertEquals(3L, order.getPayerUserId());
+        assertTrue(walletOpCaptor.getValue().length() <= 36);
+
+        ArgumentCaptor<OrderPaidEvent> eventCaptor = ArgumentCaptor.forClass(OrderPaidEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+        assertNull(eventCaptor.getValue().totalSpent());
+
+        // 退票时应退回到实际付款人（代理 3L）而非乘客 2L
+        Flight flight = new Flight();
+        flight.setId(10L);
+        flight.setDepartureTime(LocalDateTime.now().plusDays(3));
+        when(ticketMapper.selectById(61L)).thenReturn(ticket);
+        when(flightService.requireFlight(10L)).thenReturn(flight);
+        when(ticketMapper.compareAndSetStatus(61L, "ISSUED", "REFUNDED")).thenReturn(1);
+
+        orderService.refund(61L, "refund-key-1234567890-abcdef12345678901234567890");
+        verify(walletService).creditForOrder(eq(3L), eq(51L), eq("TICKET_REFUND"), eq(new BigDecimal("600.00")), anyString(), anyString());
+    }
+
+    @Test
+    void concurrentPayConflictThrows409AndCancelSkipsSeatReleaseIfAlreadyChanged() {
+        loginAs(2L, "user", "PASSENGER");
+        TicketOrder order = new TicketOrder();
+        order.setId(52L);
+        order.setOrderNo("AT52");
+        order.setUserId(2L);
+        order.setTotalAmount(new BigDecimal("500.00"));
+        order.setStatus("PENDING_PAYMENT");
+        order.setPayDeadline(LocalDateTime.now().plusMinutes(10));
+
+        UserWallet wallet = new UserWallet();
+        wallet.setUserId(2L);
+        wallet.setTotalSpent(new BigDecimal("500.00"));
+
+        when(orderMapper.selectById(52L)).thenReturn(order);
+        when(walletService.debitForOrder(any(), any(), any(), any(), any(), any())).thenReturn(wallet);
+        when(orderMapper.markPaidIfPending(eq(52L), any(), any(), eq(2L))).thenReturn(0);
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> orderService.pay(52L, null));
+        assertEquals(409, ex.getCode());
+
+        // 超时关单 CAS 失败时不得重复释放余票
+        order.setPayDeadline(LocalDateTime.now().minusMinutes(5));
+        when(orderMapper.compareAndSetStatus(52L, "PENDING_PAYMENT", "CANCELLED")).thenReturn(0);
+        assertFalse(orderService.cancelOrderIfPending(52L, "timeout"));
+        verify(flightService, never()).releaseSeats(any(), any(), anyInt());
     }
 
     @Test
@@ -284,6 +380,7 @@ class OrderServiceFusionTest {
         when(flightService.requireInventory(10L, "BUSINESS")).thenReturn(bizInv);
         when(orderMapper.selectById(50L)).thenReturn(order);
         when(ticketMapper.selectOccupiedSeatsForUpdate(10L)).thenReturn(List.of("1A", "6A"));
+        when(ticketMapper.compareAndSetStatus(70L, "ISSUED", "RESCHEDULED")).thenReturn(1);
         when(ticketMapper.selectList(any())).thenReturn(List.of(ticket));
         when(flightService.detail(10L)).thenReturn(new FlightVO());
 

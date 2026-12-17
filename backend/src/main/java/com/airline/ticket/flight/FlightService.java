@@ -97,6 +97,7 @@ public class FlightService {
         flightCacheService.evictFlightAfterCommit(flightId, false);
     }
 
+    @Transactional
     public FlightVO create(FlightSaveReq req) {
         if (!StringUtils.hasText(req.flightNo()) || req.departureTime() == null || req.arrivalTime() == null
                 || req.economyPrice() == null || req.economySeats() == null

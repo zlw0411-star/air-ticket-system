@@ -49,7 +49,10 @@ public class IdempotencyService {
         try {
             mapper.insert(record);
         } catch (DuplicateKeyException dup) {
-            IdempotencyRecord concurrent = find(userId, bizType, key);
+            IdempotencyRecord concurrent = mapper.selectCurrentByKey(userId, bizType, key);
+            if (concurrent == null) {
+                concurrent = find(userId, bizType, key);
+            }
             if (concurrent != null) {
                 return handleExisting(concurrent, resultType);
             }
