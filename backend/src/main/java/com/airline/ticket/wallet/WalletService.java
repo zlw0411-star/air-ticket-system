@@ -186,7 +186,8 @@ public class WalletService {
                                                           LocalDate startDate, LocalDate endDate,
                                                           int page, int size) {
         LambdaQueryWrapper<WalletTransaction> wrapper = buildFilter(userId, bizType, startDate, endDate);
-        Page<WalletTransaction> result = txMapper.selectPage(new Page<>(page, size), wrapper);
+        Page<WalletTransaction> result = txMapper.selectPage(
+                new Page<>(PageResult.clampPage(page), PageResult.clampSize(size)), wrapper);
         return new PageResult<>(result.getTotal(), result.getRecords());
     }
 

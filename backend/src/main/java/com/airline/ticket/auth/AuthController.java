@@ -69,7 +69,7 @@ public class AuthController {
         if (authentication == null) {
             return ApiResponse.fail(401, "未登录");
         }
-        return ApiResponse.ok(UserVO.from(userService.currentUser()));
+        return ApiResponse.ok(userService.currentUserVO());
     }
 
     public record RegisterBody(

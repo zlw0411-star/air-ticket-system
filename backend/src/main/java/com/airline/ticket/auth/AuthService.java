@@ -9,8 +9,10 @@ import com.airline.ticket.user.VipLevel;
 import com.airline.ticket.user.VipLevelService;
 import com.airline.ticket.wallet.WalletService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Map;
 
@@ -34,6 +36,7 @@ public class AuthService {
         this.walletService = walletService;
     }
 
+    @Transactional
     public Map<String, Object> register(RegisterReq req) {
         if (req == null || isBlank(req.username()) || isBlank(req.password()) || isBlank(req.realName())) {
             throw new BusinessException("用户名、密码和姓名不能为空");
@@ -68,7 +71,11 @@ public class AuthService {
         user.setRole("PASSENGER");
         user.setVipLevelId(defaultVip.getId());
         user.setEnabled(true);
-        userMapper.insert(user);
+        try {
+            userMapper.insert(user);
+        } catch (DuplicateKeyException dup) {
+            throw new BusinessException("用户名已存在");
+        }
         walletService.ensureWallet(user.getId());
         return loginPayload(user);
     }

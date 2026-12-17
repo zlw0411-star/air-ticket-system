@@ -460,7 +460,8 @@ public class OrderService {
             wrapper.eq(TicketOrder::getUserId, authUser.getId());
         }
         wrapper.orderByDesc(TicketOrder::getCreatedAt);
-        Page<TicketOrder> result = orderMapper.selectPage(new Page<>(page, size), wrapper);
+        Page<TicketOrder> result = orderMapper.selectPage(
+                new Page<>(PageResult.clampPage(page), PageResult.clampSize(size)), wrapper);
         return new PageResult<>(result.getTotal(), assembleOrderDetails(result.getRecords()));
     }
 
@@ -475,7 +476,8 @@ public class OrderService {
             wrapper.eq(TicketOrder::getStatus, status);
         }
         wrapper.orderByDesc(TicketOrder::getCreatedAt);
-        Page<TicketOrder> result = orderMapper.selectPage(new Page<>(page, size), wrapper);
+        Page<TicketOrder> result = orderMapper.selectPage(
+                new Page<>(PageResult.clampPage(page), PageResult.clampSize(size)), wrapper);
         return new PageResult<>(result.getTotal(), assembleOrderDetails(result.getRecords()));
     }
 
@@ -576,13 +578,18 @@ public class OrderService {
         );
     }
 
-    @Transactional
     public void cancelExpiredOrders() {
         List<TicketOrder> expired = orderMapper.selectList(new LambdaQueryWrapper<TicketOrder>()
                 .eq(TicketOrder::getStatus, OrderStateMachine.PENDING_PAYMENT.name())
-                .lt(TicketOrder::getPayDeadline, LocalDateTime.now()));
+                .lt(TicketOrder::getPayDeadline, LocalDateTime.now())
+                .orderByAsc(TicketOrder::getId)
+                .last("LIMIT 100"));
         for (TicketOrder order : expired) {
-            cancelInternal(order, "支付超时自动取消");
+            try {
+                cancelExpiredOrderInNewTx(order);
+            } catch (Exception ignored) {
+                // 单笔关单异常不影响同批次其他超时订单释放余票
+            }
         }
     }
 

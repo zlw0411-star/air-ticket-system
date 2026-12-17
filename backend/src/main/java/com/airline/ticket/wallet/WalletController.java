@@ -1,7 +1,9 @@
 package com.airline.ticket.wallet;
 
 import com.airline.ticket.common.ApiResponse;
+import com.airline.ticket.common.BusinessException;
 import com.airline.ticket.common.PageResult;
+import com.airline.ticket.ratelimit.RateLimit;
 import com.airline.ticket.security.AuthUser;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
@@ -29,9 +31,13 @@ public class WalletController {
     }
 
     @PostMapping("/recharge")
+    @RateLimit(scene = "wallet_recharge", keyType = RateLimit.KeyType.USER, windowSeconds = 60, maxRequests = 10)
     public ApiResponse<WalletService.WalletOpResult> recharge(
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @RequestBody RechargeReq req) {
+        if (req == null) {
+            throw new BusinessException(400, "充值请求不能为空");
+        }
         String opId = req.operationId() != null && !req.operationId().isBlank() ? req.operationId() : idempotencyKey;
         return ApiResponse.ok(walletService.recharge(currentUserId(), req.amount(), req.remark(), opId));
     }

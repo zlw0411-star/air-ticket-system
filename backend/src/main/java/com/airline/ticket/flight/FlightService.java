@@ -36,7 +36,9 @@ public class FlightService {
     }
 
     public PageResult<FlightVO> search(String departureCity, String arrivalCity, LocalDate date, int page, int size) {
-        return flightCacheService.getSearch(departureCity, arrivalCity, date, page, size, () -> {
+        int safePage = PageResult.clampPage(page);
+        int safeSize = PageResult.clampSize(size);
+        return flightCacheService.getSearch(departureCity, arrivalCity, date, safePage, safeSize, () -> {
             LambdaQueryWrapper<Flight> wrapper = new LambdaQueryWrapper<>();
             wrapper.eq(Flight::getStatus, "SCHEDULED")
                     .gt(Flight::getDepartureTime, LocalDateTime.now());
@@ -51,7 +53,7 @@ public class FlightService {
                         .lt(Flight::getDepartureTime, date.plusDays(1).atStartOfDay());
             }
             wrapper.orderByAsc(Flight::getDepartureTime);
-            Page<Flight> result = flightMapper.selectPage(new Page<>(page, size), wrapper);
+            Page<Flight> result = flightMapper.selectPage(new Page<>(safePage, safeSize), wrapper);
             List<FlightVO> records = result.getRecords().stream().map(this::toVO).toList();
             return new PageResult<>(result.getTotal(), records);
         });
@@ -137,7 +139,8 @@ public class FlightService {
     }
 
     public PageResult<FlightVO> adminList(int page, int size) {
-        Page<Flight> result = flightMapper.selectPage(new Page<>(page, size),
+        Page<Flight> result = flightMapper.selectPage(
+                new Page<>(PageResult.clampPage(page), PageResult.clampSize(size)),
                 new LambdaQueryWrapper<Flight>().orderByDesc(Flight::getDepartureTime));
         return new PageResult<>(result.getTotal(), result.getRecords().stream().map(this::toVO).toList());
     }

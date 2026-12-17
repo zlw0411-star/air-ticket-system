@@ -2,6 +2,8 @@ package com.airline.ticket.user;
 
 import com.airline.ticket.common.BusinessException;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -15,10 +17,19 @@ public class VipLevelService {
 
     private final VipLevelMapper vipLevelMapper;
     private final UserMapper userMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     public VipLevelService(VipLevelMapper vipLevelMapper, UserMapper userMapper) {
+        this(vipLevelMapper, userMapper, null);
+    }
+
+    @Autowired
+    public VipLevelService(VipLevelMapper vipLevelMapper,
+                           UserMapper userMapper,
+                           ApplicationEventPublisher eventPublisher) {
         this.vipLevelMapper = vipLevelMapper;
         this.userMapper = userMapper;
+        this.eventPublisher = eventPublisher;
     }
 
     public List<VipLevel> listAll() {
@@ -120,6 +131,7 @@ public class VipLevelService {
         }
         user.setVipLevelId(level.getId());
         userMapper.updateById(user);
+        evictUserAuthCache(userId);
     }
 
     /**
@@ -146,6 +158,13 @@ public class VipLevelService {
         if (current == null || best.getDiscountRate().compareTo(current.getDiscountRate()) < 0) {
             user.setVipLevelId(best.getId());
             userMapper.updateById(user);
+            evictUserAuthCache(userId);
+        }
+    }
+
+    private void evictUserAuthCache(Long userId) {
+        if (eventPublisher != null && userId != null) {
+            eventPublisher.publishEvent(new UserSecurityChangedEvent(userId, false));
         }
     }
 

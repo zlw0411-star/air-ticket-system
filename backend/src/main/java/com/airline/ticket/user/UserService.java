@@ -69,8 +69,23 @@ public class UserService {
                     .or().like(SysUser::getPhone, keyword));
         }
         wrapper.orderByDesc(SysUser::getCreatedAt);
-        Page<SysUser> result = userMapper.selectPage(new Page<>(page, size), wrapper);
+        Page<SysUser> result = userMapper.selectPage(
+                new Page<>(PageResult.clampPage(page), PageResult.clampSize(size)), wrapper);
         return new PageResult<>(result.getTotal(), result.getRecords());
+    }
+
+    public PageResult<UserVO> passengerListVO(String keyword, int page, int size) {
+        LambdaQueryWrapper<SysUser> wrapper = new LambdaQueryWrapper<SysUser>()
+                .eq(SysUser::getRole, "PASSENGER");
+        if (StringUtils.hasText(keyword)) {
+            wrapper.and(w -> w.like(SysUser::getUsername, keyword)
+                    .or().like(SysUser::getRealName, keyword)
+                    .or().like(SysUser::getPhone, keyword));
+        }
+        wrapper.orderByDesc(SysUser::getCreatedAt);
+        Page<SysUser> result = userMapper.selectPage(
+                new Page<>(PageResult.clampPage(page), PageResult.clampSize(size)), wrapper);
+        return new PageResult<>(result.getTotal(), result.getRecords().stream().map(this::toVO).toList());
     }
 
     public UserVO toVO(SysUser user) {

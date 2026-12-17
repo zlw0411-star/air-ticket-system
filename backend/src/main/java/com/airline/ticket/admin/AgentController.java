@@ -26,6 +26,6 @@ public class AgentController {
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int size) {
-        return ApiResponse.ok(userService.adminListVO(keyword, page, size));
+        return ApiResponse.ok(userService.passengerListVO(keyword, page, size));
     }
 }
