@@ -1,9 +1,8 @@
-package com.airline.ticket.cache;
+package com.airline.ticket.flight;
 
 import com.airline.ticket.common.BusinessException;
 import com.airline.ticket.common.PageResult;
 import com.airline.ticket.config.RedisProperties;
-import com.airline.ticket.flight.FlightVO;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.benmanes.caffeine.cache.Cache;

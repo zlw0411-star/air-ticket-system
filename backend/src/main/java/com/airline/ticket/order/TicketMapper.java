@@ -1,6 +1,7 @@
 package com.airline.ticket.order;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import lombok.Data;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -39,4 +40,27 @@ public interface TicketMapper extends BaseMapper<Ticket> {
     int compareAndSetStatus(@Param("id") Long id,
                             @Param("fromStatus") String fromStatus,
                             @Param("toStatus") String toStatus);
+
+    @Select("""
+            SELECT
+              f.flight_no AS flightNo,
+              f.departure_city AS departureCity,
+              f.arrival_city AS arrivalCity,
+              COUNT(t.id) AS ticketCount
+            FROM ticket t
+            JOIN flight f ON f.id = t.flight_id
+            WHERE t.status IN ('ISSUED', 'RESCHEDULED')
+            GROUP BY t.flight_id, f.flight_no, f.departure_city, f.arrival_city
+            ORDER BY ticketCount DESC
+            LIMIT #{limit}
+            """)
+    List<HotRouteStat> selectHotRoutes(@Param("limit") int limit);
+
+    @Data
+    class HotRouteStat {
+        private String flightNo;
+        private String departureCity;
+        private String arrivalCity;
+        private long ticketCount;
+    }
 }

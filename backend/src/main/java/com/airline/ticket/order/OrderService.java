@@ -461,15 +461,12 @@ public class OrderService {
         }
         wrapper.orderByDesc(TicketOrder::getCreatedAt);
         Page<TicketOrder> result = orderMapper.selectPage(new Page<>(page, size), wrapper);
-        List<OrderDetailVO> records = result.getRecords().stream().map(o -> detail(o.getId())).toList();
-        return new PageResult<>(result.getTotal(), records);
+        return new PageResult<>(result.getTotal(), assembleOrderDetails(result.getRecords()));
     }
 
     public OrderDetailVO detail(Long orderId) {
         TicketOrder order = requireOperableOrder(orderId, currentUser());
-        List<Ticket> tickets = ticketsOf(orderId);
-        List<TicketVO> ticketVOS = tickets.stream().map(this::toTicketVO).toList();
-        return new OrderDetailVO(order, ticketVOS);
+        return assembleOrderDetails(List.of(order)).get(0);
     }
 
     public PageResult<OrderDetailVO> adminOrders(String status, int page, int size) {
@@ -479,10 +476,33 @@ public class OrderService {
         }
         wrapper.orderByDesc(TicketOrder::getCreatedAt);
         Page<TicketOrder> result = orderMapper.selectPage(new Page<>(page, size), wrapper);
-        List<OrderDetailVO> records = result.getRecords().stream()
-                .map(o -> new OrderDetailVO(o, ticketsOf(o.getId()).stream().map(this::toTicketVO).toList()))
+        return new PageResult<>(result.getTotal(), assembleOrderDetails(result.getRecords()));
+    }
+
+    /**
+     * 批量组装订单与机票详情：一次 IN 查询加载当页所有机票，并对航班 ID 去重查询，消除列表 N+1 查询。
+     */
+    private List<OrderDetailVO> assembleOrderDetails(List<TicketOrder> orders) {
+        if (orders == null || orders.isEmpty()) {
+            return List.of();
+        }
+        List<Long> orderIds = orders.stream().map(TicketOrder::getId).toList();
+        List<Ticket> allTickets = ticketMapper.selectList(
+                new LambdaQueryWrapper<Ticket>().in(Ticket::getOrderId, orderIds));
+        Map<Long, List<Ticket>> ticketsByOrder = allTickets.stream()
+                .collect(Collectors.groupingBy(Ticket::getOrderId));
+        Map<Long, FlightVO> flightCache = new LinkedHashMap<>();
+        for (Ticket t : allTickets) {
+            flightCache.computeIfAbsent(t.getFlightId(), flightService::detail);
+        }
+        return orders.stream()
+                .map(o -> {
+                    List<TicketVO> vos = ticketsByOrder.getOrDefault(o.getId(), List.of()).stream()
+                            .map(t -> new TicketVO(t, flightCache.get(t.getFlightId())))
+                            .toList();
+                    return new OrderDetailVO(o, vos);
+                })
                 .toList();
-        return new PageResult<>(result.getTotal(), records);
     }
 
     public Map<String, Object> statistics() {
@@ -496,32 +516,35 @@ public class OrderService {
             throw new BusinessException(400, "开始日期不能晚于结束日期");
         }
 
-        List<TicketOrder> paid = orderMapper.selectList(new LambdaQueryWrapper<TicketOrder>()
-                .in(TicketOrder::getStatus, List.of("PAID", "REFUNDED")));
-        BigDecimal revenue = paid.stream().map(TicketOrder::getPaidAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
         LocalDate today = LocalDate.now();
-        long todayCount = paid.stream().filter(o -> o.getPaidAt() != null && o.getPaidAt().toLocalDate().equals(today)).count();
-        BigDecimal todayRevenue = paid.stream()
-                .filter(o -> o.getPaidAt() != null && o.getPaidAt().toLocalDate().equals(today))
-                .map(TicketOrder::getPaidAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        OrderMapper.OrderSummaryStats summary = orderMapper.selectSummaryStats(
+                today.atStartOfDay(), today.plusDays(1).atStartOfDay());
+        long orderCount = summary != null ? summary.getOrderCount() : 0L;
+        BigDecimal revenue = (summary != null && summary.getRevenue() != null)
+                ? summary.getRevenue().setScale(2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        long todayCount = summary != null ? summary.getTodayOrderCount() : 0L;
+        BigDecimal todayRevenue = (summary != null && summary.getTodayRevenue() != null)
+                ? summary.getTodayRevenue().setScale(2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
 
-        // 按日趋势（融合 campus-card TrendChart + java-ee 按天营收明细）
+        // 按日趋势由 MySQL GROUP BY 下推聚合，内存中仅补齐无成交日期的 0 值
         Map<LocalDate, BigDecimal> dailyRevMap = new LinkedHashMap<>();
         Map<LocalDate, Long> dailyCountMap = new LinkedHashMap<>();
         for (LocalDate d = start; !d.isAfter(end); d = d.plusDays(1)) {
             dailyRevMap.put(d, BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
             dailyCountMap.put(d, 0L);
         }
-        LocalDateTime rangeStart = LocalDateTime.of(start, LocalTime.MIN);
-        LocalDateTime rangeEnd = LocalDateTime.of(end, LocalTime.MAX);
-        for (TicketOrder o : paid) {
-            LocalDateTime ts = o.getPaidAt() != null ? o.getPaidAt() : o.getCreatedAt();
-            if (ts != null && !ts.isBefore(rangeStart) && !ts.isAfter(rangeEnd)) {
-                LocalDate day = ts.toLocalDate();
-                if (dailyRevMap.containsKey(day)) {
-                    dailyRevMap.put(day, dailyRevMap.get(day).add(o.getPaidAmount()));
-                    dailyCountMap.put(day, dailyCountMap.get(day) + 1);
+        List<OrderMapper.DailyTrendStat> trendRows = orderMapper.selectDailyTrend(
+                start.atStartOfDay(), end.plusDays(1).atStartOfDay());
+        if (trendRows != null) {
+            for (OrderMapper.DailyTrendStat row : trendRows) {
+                if (row.getStatDate() != null && dailyRevMap.containsKey(row.getStatDate())) {
+                    BigDecimal rev = row.getRevenue() != null
+                            ? row.getRevenue().setScale(2, RoundingMode.HALF_UP)
+                            : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+                    dailyRevMap.put(row.getStatDate(), rev);
+                    dailyCountMap.put(row.getStatDate(), row.getOrderCount());
                 }
             }
         }
@@ -532,23 +555,19 @@ public class OrderService {
                 "orderCount", dailyCountMap.get(day)
         )));
 
-        List<Ticket> tickets = ticketMapper.selectList(new LambdaQueryWrapper<Ticket>()
-                .in(Ticket::getStatus, List.of("ISSUED", "RESCHEDULED")));
-        Map<Long, Long> routeCount = tickets.stream().collect(Collectors.groupingBy(Ticket::getFlightId, Collectors.counting()));
+        List<TicketMapper.HotRouteStat> hotRouteRows = ticketMapper.selectHotRoutes(5);
         List<Map<String, Object>> hotRoutes = new ArrayList<>();
-        routeCount.entrySet().stream()
-                .sorted(Map.Entry.<Long, Long>comparingByValue().reversed())
-                .limit(5)
-                .forEach(e -> {
-                    FlightVO flight = flightService.detail(e.getKey());
-                    hotRoutes.add(Map.of(
-                            "flightNo", flight.getFlightNo(),
-                            "route", flight.getDepartureCity() + " → " + flight.getArrivalCity(),
-                            "count", e.getValue()));
-                });
+        if (hotRouteRows != null) {
+            for (TicketMapper.HotRouteStat row : hotRouteRows) {
+                hotRoutes.add(Map.of(
+                        "flightNo", row.getFlightNo(),
+                        "route", row.getDepartureCity() + " → " + row.getArrivalCity(),
+                        "count", row.getTicketCount()));
+            }
+        }
 
         return Map.of(
-                "orderCount", paid.size(),
+                "orderCount", orderCount,
                 "revenue", revenue,
                 "todayOrderCount", todayCount,
                 "todayRevenue", todayRevenue,

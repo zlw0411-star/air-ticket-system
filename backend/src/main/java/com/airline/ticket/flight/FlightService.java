@@ -1,6 +1,5 @@
 package com.airline.ticket.flight;
 
-import com.airline.ticket.cache.FlightCacheService;
 import com.airline.ticket.common.BusinessException;
 import com.airline.ticket.common.PageResult;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;

@@ -1,6 +1,5 @@
-package com.airline.ticket.config;
+package com.airline.ticket.security;
 
-import com.airline.ticket.security.JwtAuthenticationFilter;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;

@@ -1,5 +1,6 @@
 package com.airline.ticket;
 
+import com.airline.ticket.order.OrderService;
 import com.airline.ticket.user.VipLevelService;
 import com.airline.ticket.wallet.WalletService;
 import org.junit.jupiter.api.Test;
@@ -45,6 +46,9 @@ class AirlineFlowIntegrationTest {
     @Autowired
     private WalletService walletService;
 
+    @Autowired
+    private OrderService orderService;
+
     @Test
     void flywayMigrationsAndWalletIdempotencyWorkAgainstRealMysql() {
         assertTrue(vipLevelService.listAll().size() >= 4);
@@ -54,5 +58,10 @@ class AirlineFlowIntegrationTest {
 
         assertEquals(first.wallet().getBalance(), replay.wallet().getBalance());
         assertEquals(first.transaction().getId(), replay.transaction().getId());
+
+        var stats = orderService.statistics();
+        assertNotNull(stats.get("orderCount"));
+        assertNotNull(stats.get("dailyTrend"));
+        assertNotNull(stats.get("hotRoutes"));
     }
 }

@@ -2,11 +2,10 @@ package com.airline.ticket.user;
 
 import com.airline.ticket.common.BusinessException;
 import com.airline.ticket.common.PageResult;
-import com.airline.ticket.security.AuthUser;
-import com.airline.ticket.security.JwtService;
-import com.airline.ticket.security.TokenBlacklistService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -16,25 +15,30 @@ import org.springframework.util.StringUtils;
 public class UserService {
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
-    private final TokenBlacklistService tokenBlacklistService;
-    private final JwtService jwtService;
+    private final ApplicationEventPublisher eventPublisher;
     private final VipLevelService vipLevelService;
 
     public UserService(UserMapper userMapper,
                        PasswordEncoder passwordEncoder,
-                       TokenBlacklistService tokenBlacklistService,
-                       JwtService jwtService,
+                       ApplicationEventPublisher eventPublisher,
                        VipLevelService vipLevelService) {
         this.userMapper = userMapper;
         this.passwordEncoder = passwordEncoder;
-        this.tokenBlacklistService = tokenBlacklistService;
-        this.jwtService = jwtService;
+        this.eventPublisher = eventPublisher;
         this.vipLevelService = vipLevelService;
     }
 
     public SysUser currentUser() {
-        AuthUser authUser = (AuthUser) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
-        return userMapper.selectById(authUser.getId());
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !StringUtils.hasText(auth.getName())) {
+            throw new BusinessException(401, "未登录");
+        }
+        SysUser user = userMapper.selectOne(new LambdaQueryWrapper<SysUser>()
+                .eq(SysUser::getUsername, auth.getName()));
+        if (user == null) {
+            throw new BusinessException(401, "用户不存在");
+        }
+        return user;
     }
 
     public SysUser updateProfile(String realName, String phone, String email) {
@@ -43,7 +47,7 @@ public class UserService {
         user.setPhone(phone);
         user.setEmail(email);
         userMapper.updateById(user);
-        tokenBlacklistService.evictUserCache(user.getId());
+        eventPublisher.publishEvent(new UserSecurityChangedEvent(user.getId(), false));
         return user;
     }
 
@@ -54,7 +58,7 @@ public class UserService {
         }
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         userMapper.updateById(user);
-        tokenBlacklistService.revokeAllUserTokens(user.getId(), jwtService.getExpireMillis());
+        eventPublisher.publishEvent(new UserSecurityChangedEvent(user.getId(), true));
     }
 
     public PageResult<SysUser> adminList(String keyword, int page, int size) {
@@ -97,9 +101,9 @@ public class UserService {
         user.setEnabled(enabled);
         userMapper.updateById(user);
         if (!Boolean.TRUE.equals(enabled)) {
-            tokenBlacklistService.revokeAllUserTokens(id, jwtService.getExpireMillis());
+            eventPublisher.publishEvent(new UserSecurityChangedEvent(id, true));
         } else {
-            tokenBlacklistService.evictUserCache(id);
+            eventPublisher.publishEvent(new UserSecurityChangedEvent(id, false));
         }
     }
 }

@@ -1,8 +1,7 @@
-package com.airline.ticket.cache;
+package com.airline.ticket.flight;
 
 import com.airline.ticket.common.BusinessException;
 import com.airline.ticket.config.RedisProperties;
-import com.airline.ticket.flight.FlightVO;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

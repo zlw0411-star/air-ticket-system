@@ -392,4 +392,87 @@ class OrderServiceFusionTest {
         assertTrue(opIdCaptor.getValue().length() <= 36);
         assertEquals("1C", ticket.getSeatNo());
     }
+
+    @Test
+    void adminOrdersBatchLoadsTicketsAndDeduplicatesFlightLookups() {
+        TicketOrder o1 = new TicketOrder();
+        o1.setId(1L);
+        o1.setOrderNo("AT1");
+        TicketOrder o2 = new TicketOrder();
+        o2.setId(2L);
+        o2.setOrderNo("AT2");
+
+        com.baomidou.mybatisplus.extension.plugins.pagination.Page<TicketOrder> page =
+                new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(1, 10, 2);
+        page.setRecords(List.of(o1, o2));
+
+        Ticket t1 = new Ticket();
+        t1.setId(11L);
+        t1.setOrderId(1L);
+        t1.setFlightId(100L);
+        Ticket t2 = new Ticket();
+        t2.setId(12L);
+        t2.setOrderId(2L);
+        t2.setFlightId(100L);
+
+        FlightVO f100 = new FlightVO();
+        f100.setId(100L);
+        f100.setFlightNo("CA100");
+
+        when(orderMapper.selectPage(any(), any())).thenReturn(page);
+        when(ticketMapper.selectList(any())).thenReturn(List.of(t1, t2));
+        when(flightService.detail(100L)).thenReturn(f100);
+
+        var result = orderService.adminOrders(null, 1, 10);
+        assertEquals(2, result.getRecords().size());
+        assertEquals(1, result.getRecords().get(0).tickets().size());
+        assertEquals(1, result.getRecords().get(1).tickets().size());
+        // 仅 1 次批量 ticket IN 查询 + 1 次去重 flightService.detail 调用（无 N+1）
+        verify(ticketMapper, times(1)).selectList(any());
+        verify(flightService, times(1)).detail(100L);
+    }
+
+    @Test
+    void statisticsDelegatesToSqlAggregationsAndFillsZeroGapDays() {
+        java.time.LocalDate start = java.time.LocalDate.of(2026, 12, 10);
+        java.time.LocalDate end = java.time.LocalDate.of(2026, 12, 12);
+
+        OrderMapper.OrderSummaryStats summary = new OrderMapper.OrderSummaryStats();
+        summary.setOrderCount(5L);
+        summary.setRevenue(new BigDecimal("4200.50"));
+        summary.setTodayOrderCount(1L);
+        summary.setTodayRevenue(new BigDecimal("800.00"));
+
+        OrderMapper.DailyTrendStat dayRow = new OrderMapper.DailyTrendStat();
+        dayRow.setStatDate(java.time.LocalDate.of(2026, 12, 11));
+        dayRow.setOrderCount(2L);
+        dayRow.setRevenue(new BigDecimal("1600.00"));
+
+        TicketMapper.HotRouteStat routeRow = new TicketMapper.HotRouteStat();
+        routeRow.setFlightNo("MU5101");
+        routeRow.setDepartureCity("上海");
+        routeRow.setArrivalCity("北京");
+        routeRow.setTicketCount(12L);
+
+        when(orderMapper.selectSummaryStats(any(), any())).thenReturn(summary);
+        when(orderMapper.selectDailyTrend(any(), any())).thenReturn(List.of(dayRow));
+        when(ticketMapper.selectHotRoutes(5)).thenReturn(List.of(routeRow));
+
+        var stats = orderService.statistics(start, end);
+        assertEquals(5L, stats.get("orderCount"));
+        assertEquals(new BigDecimal("4200.50"), stats.get("revenue"));
+        @SuppressWarnings("unchecked")
+        List<java.util.Map<String, Object>> trend = (List<java.util.Map<String, Object>>) stats.get("dailyTrend");
+        assertEquals(3, trend.size());
+        assertEquals(new BigDecimal("0.00"), trend.get(0).get("revenue"));
+        assertEquals(new BigDecimal("1600.00"), trend.get(1).get("revenue"));
+        assertEquals(2L, trend.get(1).get("orderCount"));
+
+        @SuppressWarnings("unchecked")
+        List<java.util.Map<String, Object>> routes = (List<java.util.Map<String, Object>>) stats.get("hotRoutes");
+        assertEquals(1, routes.size());
+        assertEquals("上海 → 北京", routes.get(0).get("route"));
+        verify(orderMapper, never()).selectList(any());
+        verify(ticketMapper, never()).selectList(any());
+    }
 }

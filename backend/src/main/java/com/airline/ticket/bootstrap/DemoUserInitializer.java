@@ -1,5 +1,9 @@
-package com.airline.ticket.user;
+package com.airline.ticket.bootstrap;
 
+import com.airline.ticket.user.SysUser;
+import com.airline.ticket.user.UserMapper;
+import com.airline.ticket.user.VipLevel;
+import com.airline.ticket.user.VipLevelService;
 import com.airline.ticket.wallet.WalletService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import org.springframework.boot.CommandLineRunner;
